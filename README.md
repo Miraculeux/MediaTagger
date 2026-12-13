@@ -4,6 +4,11 @@ Native macOS app (SwiftUI, Apple Silicon, macOS 14+) for viewing and editing
 audio/video file metadata. Reads and writes a wide range of containers using
 dependency-free Swift parsers — no `ffmpeg`, no `taglib`.
 
+In Muse, right-click a local album and choose **Open in MediaTagger** to use
+its directory as the editor's root folder. Save or discard pending edits
+(including a filename change) before switching. If the batch editor is open,
+MediaTagger asks before discarding its settings.
+
 ## Layout
 
 Three-pane `NavigationSplitView`:
@@ -148,6 +153,11 @@ brew install xcodegen
 xcodegen generate
 open MediaTagger.xcodeproj
 ```
+
+For a local Release installation, select your development team for MediaTagger
+in Xcode, or pass `DEVELOPMENT_TEAM=YOUR_TEAM_ID` to `xcodebuild`. The hardened
+runtime requires the app and embedded VLCKit to be signed by the same team;
+an ad-hoc signature can pass `codesign --verify` but still fail at launch.
 
 Then ⌘R. Targets `arm64` only, macOS 14+.
 

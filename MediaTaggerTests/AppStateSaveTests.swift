@@ -18,6 +18,52 @@ final class AppStateSaveTests: XCTestCase {
     }
 
     @MainActor
+    func testOpeningExternalAlbumLoadsItsFilesAndPreservesPendingEdits() throws {
+        let album = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(at: album, withIntermediateDirectories: false)
+        defer { SecurityScope.stop(album); try? FileManager.default.removeItem(at: album) }
+        let song = album.appendingPathComponent("01.flac")
+        try Data().write(to: song)
+        let state = AppState(metadataWriter: { _, _ in })
+        try state.openExternalFolder(album) { XCTFail("No batch selection"); return false }
+        XCTAssertEqual(state.selectedFolder, album)
+        XCTAssertEqual(state.files.map(\.url), [song])
+        state.setStandardTag("TITLE", "Pending")
+        XCTAssertThrowsError(try state.openExternalFolder(album.deletingLastPathComponent()) { true })
+        XCTAssertEqual(state.rootURL, album)
+        XCTAssertEqual(state.standardTagValue("TITLE"), "Pending")
+    }
+
+    @MainActor
+    func testExternalOpenProtectsPendingRenameAndBatchSelection() throws {
+        let state = makeState { _, _ in }
+        state.isDirty = false
+        state.setFilenameFromTitleOnSave(true)
+        let folder = FileManager.default.temporaryDirectory
+        XCTAssertThrowsError(try state.openExternalFolder(folder) { true })
+        XCTAssertTrue(state.filenameFromTitleOnSave)
+        state.setFilenameFromTitleOnSave(false)
+        let ids = Set([folder.appendingPathComponent("one.flac"), folder.appendingPathComponent("two.flac")])
+        state.setSelection(ids)
+        var prompted = false
+        try state.openExternalFolder(folder) { prompted = true; return false }
+        XCTAssertTrue(prompted)
+        XCTAssertEqual(state.selectedFileIDs, ids)
+        XCTAssertNil(state.rootURL)
+    }
+
+    @MainActor
+    func testMissingExternalAlbumKeepsCurrentSelection() {
+        let state = makeState { _, _ in }
+        state.isDirty = false
+        let selection = state.selectedFileIDs
+        let missing = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        XCTAssertThrowsError(try state.openExternalFolder(missing) { true })
+        XCTAssertEqual(state.selectedFileIDs, selection)
+        XCTAssertEqual(state.standardTagValue("TITLE"), "Original")
+    }
+
+    @MainActor
     func testSaveRunsOffMainThreadAndClearsUnchangedEdits() async {
         let started = expectation(description: "Background write started")
         let release = DispatchSemaphore(value: 0)

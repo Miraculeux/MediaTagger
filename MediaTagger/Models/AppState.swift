@@ -123,13 +123,43 @@ final class AppState: ObservableObject {
         }
     }
 
+    private enum FolderOpenError: LocalizedError {
+        case editing, notDirectory
+
+        var errorDescription: String? {
+            switch self {
+            case .editing: "Finish editing the current folder before opening another one."
+            case .notDirectory: "Choose a local folder to open in MediaTagger."
+            }
+        }
+    }
+
+    func openExternalFolder(_ url: URL, confirmLeavingBatchEditor: () -> Bool) throws {
+        guard !isDirty, !filenameFromTitleOnSave, !isSaving, !batchInProgress, !isImportingImages else {
+            throw FolderOpenError.editing
+        }
+        guard url.isFileURL else { throw FolderOpenError.notDirectory }
+        let scoped = url.startAccessingSecurityScopedResource()
+        defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+        guard try url.resourceValues(forKeys: [.isDirectoryKey]).isDirectory == true else {
+            throw FolderOpenError.notDirectory
+        }
+        let contents = try directoryContents(in: url)
+        if selectedFileIDs.count > 1, !confirmLeavingBatchEditor() { return }
+        adoptRoot(url)
+        displayFiles(in: url, contents: contents)
+    }
+
     func setRoot(_ url: URL) {
+        adoptRoot(url)
+        loadFiles(in: url)
+    }
+
+    private func adoptRoot(_ url: URL) {
         // Release any previous root, then claim the new one.
         if let old = rootURL, old != url { SecurityScope.stop(old) }
         SecurityScope.start(url)
         rootURL = url
-        selectedFolder = url
-        loadFiles(in: url)
     }
 
     // MARK: - File list
@@ -159,12 +189,28 @@ final class AppState: ObservableObject {
     }
 
     func loadFiles(in folder: URL) {
+        do {
+            displayFiles(in: folder, contents: try directoryContents(in: folder))
+        } catch {
+            lastError = error.localizedDescription
+            displayFiles(in: folder, contents: [])
+        }
+    }
+
+    private func directoryContents(in folder: URL) throws -> [URL] {
+        try FileManager.default.contentsOfDirectory(
+            at: folder, includingPropertiesForKeys: [.isRegularFileKey], options: [.skipsHiddenFiles]
+        )
+    }
+
+    private func displayFiles(in folder: URL, contents: [URL]) {
         selectedFolder = folder
         titleLoadGeneration &+= 1
         let scanToken = titleLoadGeneration
         selectedFile = nil
         selectedFileIDs = []
         filenameFromTitleOnSave = false
+        isDirty = false
         metadata = nil
         technicalInfo = nil
         techInfoCache.removeAll()
@@ -180,16 +226,11 @@ final class AppState: ObservableObject {
         metadataLoadTask?.cancel()
         metadataLoadTask = nil
         isLoadingMetadata = false
-        do {
-            let contents = try FileManager.default.contentsOfDirectory(
-                at: folder,
-                includingPropertiesForKeys: [.isRegularFileKey],
-                options: [.skipsHiddenFiles]
-            )
-            let mediaURLs = contents
-                .filter { MediaFile.isSupported($0) }
-                .sorted { $0.lastPathComponent.localizedStandardCompare($1.lastPathComponent) == .orderedAscending }
-            files = mediaURLs.map { MediaFile(id: $0) }
+        let mediaURLs = contents
+            .filter { MediaFile.isSupported($0) }
+            .sorted { $0.lastPathComponent.localizedStandardCompare($1.lastPathComponent) == .orderedAscending }
+        files = mediaURLs.map { MediaFile(id: $0) }
+        if !files.isEmpty {
             // Lazily load titles in background. We fan out across a small
             // pool of workers — sidebar prefetch is dominated by per-file
             // open() + read() latency on external/network volumes, so
@@ -256,9 +297,6 @@ final class AppState: ObservableObject {
                     _ = inFlight
                 }
             }
-        } catch {
-            lastError = error.localizedDescription
-            files = []
         }
     }
 

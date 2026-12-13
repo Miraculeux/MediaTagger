@@ -24,6 +24,7 @@ struct MediaTaggerApp: App {
             ContentView()
                 .environmentObject(appState)
                 .frame(minWidth: 1000, minHeight: 600)
+                .handlesExternalEvents(preferring: ["*"], allowing: ["*"])
         }
         .windowStyle(.titleBar)
         .windowToolbarStyle(.unified)

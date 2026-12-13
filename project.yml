@@ -33,6 +33,11 @@ targets:
         CFBundleShortVersionString: "0.1.0"
         CFBundleVersion: "1"
         CFBundleIconFile: AppIcon
+        CFBundleDocumentTypes:
+          - CFBundleTypeName: Folder
+            CFBundleTypeRole: Editor
+            LSHandlerRank: Alternate
+            LSItemContentTypes: [public.folder]
         LSMinimumSystemVersion: "14.0"
         NSHumanReadableCopyright: "© 2026"
         NSHighResolutionCapable: true
@@ -44,6 +49,9 @@ targets:
         com.apple.security.files.user-selected.read-write: true
         com.apple.security.files.bookmarks.app-scope: true
     settings:
+      configs:
+        Release:
+          CODE_SIGN_IDENTITY: Apple Development
       base:
         PRODUCT_BUNDLE_IDENTIFIER: app.mediatagger.MediaTagger
         GENERATE_INFOPLIST_FILE: NO

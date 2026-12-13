@@ -3,6 +3,7 @@ import AppKit
 
 struct ContentView: View {
     @EnvironmentObject var appState: AppState
+    @State private var folderOpenError: String?
 
     /// Default startup split: sidebar 1/5, detail 3/10, file list takes the
     /// remainder (1/2). Captured once at view creation so user resizes are
@@ -27,6 +28,28 @@ struct ContentView: View {
                 .navigationSplitViewColumnWidth(min: 320, ideal: columnWidths.detail)
         }
         .navigationTitle(appState.rootURL?.lastPathComponent ?? "Media Tagger")
+        .onOpenURL { url in
+            do {
+                try appState.openExternalFolder(url) {
+                    let alert = NSAlert()
+                    alert.messageText = "Leave the batch editor?"
+                    alert.informativeText = "Opening another folder will discard unapplied batch settings."
+                    alert.addButton(withTitle: "Cancel")
+                    alert.addButton(withTitle: "Open Folder")
+                    return alert.runModal() == .alertSecondButtonReturn
+                }
+            } catch {
+                folderOpenError = error.localizedDescription
+            }
+        }
+        .alert("Could not open folder", isPresented: Binding(
+            get: { folderOpenError != nil },
+            set: { if !$0 { folderOpenError = nil } }
+        )) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(folderOpenError ?? "")
+        }
         // Floating progress + cancel button over the whole window so
         // long-running batches (auto-repair covers, batch tag edit) can be
         // interrupted from anywhere, not just the editor that launched them.
