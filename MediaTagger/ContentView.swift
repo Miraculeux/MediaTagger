@@ -1,9 +1,21 @@
 import SwiftUI
 import AppKit
 
+private struct FindAlbumInfoKey: FocusedValueKey {
+    typealias Value = () -> Void
+}
+
+extension FocusedValues {
+    var findAlbumInfo: (() -> Void)? {
+        get { self[FindAlbumInfoKey.self] }
+        set { self[FindAlbumInfoKey.self] = newValue }
+    }
+}
+
 struct ContentView: View {
     @EnvironmentObject var appState: AppState
     @State private var folderOpenError: String?
+    @State private var showAlbumLookup = false
 
     /// Default startup split: sidebar 1/5, detail 3/10, file list takes the
     /// remainder (1/2). Captured once at view creation so user resizes are
@@ -58,12 +70,18 @@ struct ContentView: View {
                 .animation(.easeInOut(duration: 0.15), value: appState.batchInProgress)
         }
         .toolbar {
+            ToolbarItem(placement: .primaryAction) {
+                Button("Find Album Info…", action: openAlbumLookup)
+                .disabled(!appState.canLookUpAlbum)
+                .help("Find album tags and artwork for the current folder. Finish pending edits first.")
+            }
             ToolbarItem(placement: .navigation) {
                 Button {
                     appState.pickRootFolder()
                 } label: {
                     Label("Choose Root", systemImage: "folder.badge.plus")
                 }
+                .disabled(appState.albumLookupActive)
             }
             ToolbarItem(placement: .navigation) {
                 Button {
@@ -76,5 +94,17 @@ struct ContentView: View {
                 .disabled(appState.selectedFolder == nil && appState.rootURL == nil)
             }
         }
+        .focusedSceneValue(\.findAlbumInfo, appState.canLookUpAlbum ? openAlbumLookup : nil)
+        .sheet(isPresented: $showAlbumLookup, onDismiss: { appState.albumLookupActive = false }) {
+            if let folder = appState.selectedFolder {
+                AlbumLookupView(folder: folder).environmentObject(appState)
+            }
+        }
+    }
+
+    private func openAlbumLookup() {
+        guard appState.canLookUpAlbum else { return }
+        appState.albumLookupActive = true
+        showAlbumLookup = true
     }
 }

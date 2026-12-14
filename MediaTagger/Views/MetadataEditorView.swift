@@ -160,7 +160,11 @@ struct MetadataEditorView: View {
                     .foregroundStyle(.secondary)
                     .lineLimit(2)
             }
-            Button("Set title from filename") { appState.setTitleFromFilename() }
+            Toggle("Set title from filename", isOn: Binding(
+                get: { appState.titleFromFilenameEnabled },
+                set: { appState.setTitleFromFilename($0) }
+            ))
+                .toggleStyle(.checkbox)
                 .help("Remove the extension and leading track number, replace underscores, and trim whitespace. Click Save to write the title.")
             Toggle("Set filename from title on save", isOn: Binding(
                 get: { appState.filenameFromTitleOnSave },

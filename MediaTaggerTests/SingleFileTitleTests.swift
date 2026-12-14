@@ -36,10 +36,31 @@ final class SingleFileTitleTests: XCTestCase {
     }
 
     @MainActor
+    func testUncheckingTitleFromFilenameRestoresOnlyTitle() throws {
+        let state = try makeState(title: nil)
+        state.setTitleFromFilename()
+        state.setTitleFromFilename(false)
+        XCTAssertNil(state.metadata?.title)
+        XCTAssertFalse(state.isDirty)
+        state.setTitleFromFilename()
+        state.setStandardTag("ARTIST", "Keep this change")
+        state.setTitleFromFilename(false)
+        XCTAssertNil(state.metadata?.title)
+        XCTAssertEqual(state.metadata?.artist, "Keep this change")
+        XCTAssertTrue(state.isDirty)
+        state.setTitleFromFilename()
+        state.setStandardTag("TITLE", "My title")
+        XCTAssertFalse(state.titleFromFilenameEnabled)
+        state.setTitleFromFilename(false)
+        XCTAssertEqual(state.metadata?.title, "My title")
+    }
+
+    @MainActor
     func testFilenameToTitleStagesEditUntilSaveAndPreservesOtherTags() async throws {
         let state = try makeState()
         let url = try XCTUnwrap(state.selectedFile?.url)
         state.setTitleFromFilename()
+        XCTAssertTrue(state.titleFromFilenameEnabled)
         XCTAssertEqual(state.metadata?.title, "old name")
         XCTAssertEqual(state.metadata?.artist, "Artist")
         XCTAssertTrue(state.isDirty)
@@ -49,6 +70,7 @@ final class SingleFileTitleTests: XCTestCase {
         XCTAssertEqual(saved.title, "old name")
         XCTAssertEqual(saved.artist, "Artist")
         XCTAssertFalse(state.isDirty)
+        XCTAssertFalse(state.titleFromFilenameEnabled)
         XCTAssertNil(state.lastError)
     }
 

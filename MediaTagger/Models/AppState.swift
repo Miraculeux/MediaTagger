@@ -14,10 +14,21 @@ final class AppState: ObservableObject {
     /// Multi-selection set (file URLs). When count == 1 it stays in sync with `selectedFile`.
     @Published var selectedFileIDs: Set<URL> = []
     @Published private(set) var filenameFromTitleOnSave = false
+    private struct StagedTitle {
+        let key: String
+        let value: String
+        let original: MediaMetadata
+        let wasDirty: Bool
+    }
+    @Published private var stagedTitle: StagedTitle?
+    var titleFromFilenameEnabled: Bool { stagedTitle != nil }
 
     // Metadata for the currently-selected file
     @Published var metadata: MediaMetadata? {
-        didSet { metadataRevision &+= 1 }
+        didSet {
+            metadataRevision &+= 1
+            if let stagedTitle, metadata?.first(stagedTitle.key) != stagedTitle.value { self.stagedTitle = nil }
+        }
     }
     @Published private(set) var isSaving = false
     @Published private(set) var isLoadingMetadata = false
@@ -60,6 +71,11 @@ final class AppState: ObservableObject {
     @Published var isDirty: Bool = false
     @Published private(set) var isImportingImages = false
     @Published var imageImportError: String?
+    @Published var albumLookupActive = false
+    var canLookUpAlbum: Bool {
+        selectedFolder != nil && !albumLookupActive && !isSaving && !isDirty && !filenameFromTitleOnSave &&
+            !batchInProgress && !isImportingImages && selectedFileIDs.count <= 1
+    }
 
     private var rootBookmark: Data?
     private let bookmarkKey = "rootBookmark"
@@ -135,7 +151,7 @@ final class AppState: ObservableObject {
     }
 
     func openExternalFolder(_ url: URL, confirmLeavingBatchEditor: () -> Bool) throws {
-        guard !isDirty, !filenameFromTitleOnSave, !isSaving, !batchInProgress, !isImportingImages else {
+        guard !isDirty, !filenameFromTitleOnSave, !isSaving, !batchInProgress, !isImportingImages, !albumLookupActive else {
             throw FolderOpenError.editing
         }
         guard url.isFileURL else { throw FolderOpenError.notDirectory }
@@ -327,6 +343,7 @@ final class AppState: ObservableObject {
     /// only the file the user lands on is fully loaded.
     func setSelection(_ ids: Set<URL>) {
         guard ids != selectedFileIDs else { return }
+        stagedTitle = nil
         filenameFromTitleOnSave = false
         selectedFileIDs = ids
         isDirty = false
@@ -414,17 +431,34 @@ final class AppState: ObservableObject {
             !isLoadingMetadata && !isSaving && !batchInProgress
     }
 
-    func setTitleFromFilename() {
-        guard canUseFilenameActions, let file = selectedFile else {
+    func setTitleFromFilename(_ enabled: Bool = true) {
+        guard canUseFilenameActions, let file = selectedFile, var current = metadata else {
             lastError = "Select a single file and wait for editing to become available."
             return
         }
+        if !enabled {
+            guard let staged = stagedTitle else { return }
+            stagedTitle = nil
+            let isTitle: (MediaMetadata.Tag) -> Bool = { $0.key.caseInsensitiveCompare(staged.key) == .orderedSame }
+            current.tags.removeAll(where: isTitle)
+            for (index, tag) in staged.original.tags.enumerated() where isTitle(tag) {
+                current.tags.insert(tag, at: min(index, current.tags.count))
+            }
+            metadata = current
+            isDirty = staged.wasDirty || current != staged.original
+            lastError = nil
+            return
+        }
+        guard stagedTitle == nil else { return }
         let title = FilenameCleaner.title(from: file.name)
         guard !title.isEmpty else {
             lastError = "The filename does not contain a title after cleanup."
             return
         }
-        setStandardTag(file.isImage ? "IPTC:ObjectName" : "TITLE", title)
+        let key = file.isImage ? "IPTC:ObjectName" : "TITLE"
+        let staged = StagedTitle(key: key, value: title, original: current, wasDirty: isDirty)
+        setStandardTag(key, title)
+        stagedTitle = staged
         lastError = nil
     }
 
@@ -499,6 +533,7 @@ final class AppState: ObservableObject {
             if selectionMatches, shouldRename {
                 filenameFromTitleOnSave = false
             }
+            if selectionMatches { stagedTitle = nil }
             if editsUnchanged {
                 isDirty = false
             }

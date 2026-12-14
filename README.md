@@ -9,6 +9,24 @@ its directory as the editor's root folder. Save or discard pending edits
 (including a filename change) before switching. If the batch editor is open,
 MediaTagger asks before discarding its settings.
 
+### Find album info
+
+Open an album folder and choose **Find Album Info…** in the toolbar or the
+**File** menu (Shift-Command-L). Review the
+prefilled album, artist, barcode and catalog number, then search MusicBrainz.
+Only those search fields are sent, never files or paths. The first five release
+editions are compared against local track counts, disc counts and durations.
+Use a barcode or catalog number to narrow a search with many reissues.
+
+Choose an edition to preview each file and its proposed tags. Confirm uncertain
+matches manually or leave them skipped. If Cover Art Archive has a front cover
+for that exact edition, it can also fill missing embedded artwork. Nothing is
+written until you confirm **Apply**; nonempty fields, existing artwork and
+technical format information are not replaced. Per-file failures are reported.
+The lookup includes writable audio files in the current folder and immediate
+numbered disc folders such as `CD1` and `Disc 2`. Finish pending edits and
+leave multi-selection before starting a lookup.
+
 ## Layout
 
 Three-pane `NavigationSplitView`:
@@ -124,7 +142,8 @@ instead of the VLC player.
 ## Batch editing
 
 The single-file editor also provides **Set title from filename**, which fills
-the editable title using the same default cleanup rules as batch editing, and
+the editable title using the same default cleanup rules as batch editing
+(uncheck before saving to restore the previous title without undoing other edits), and
 **Set filename from title on save**. The latter stages a rename until **Save**:
 metadata is written first, then the file is renamed using the current title.
 The original extension is preserved, unsafe filename characters are cleaned,

@@ -33,10 +33,24 @@ struct MediaTaggerApp: App {
             height: (NSScreen.main?.visibleFrame.height ?? 1000) * 0.85
         )
         .commands {
+            AlbumLookupCommands()
             CommandGroup(after: .newItem) {
                 Button("Choose Root Folder…") { appState.pickRootFolder() }
                     .keyboardShortcut("o", modifiers: [.command])
+                    .disabled(appState.albumLookupActive)
             }
+        }
+    }
+}
+
+private struct AlbumLookupCommands: Commands {
+    @FocusedValue(\.findAlbumInfo) private var findAlbumInfo
+
+    var body: some Commands {
+        CommandGroup(after: .newItem) {
+            Button("Find Album Info…") { findAlbumInfo?() }
+                .keyboardShortcut("l", modifiers: [.command, .shift])
+                .disabled(findAlbumInfo == nil)
         }
     }
 }
