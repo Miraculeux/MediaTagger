@@ -6,7 +6,7 @@ import CoreMedia
 /// (FLAC / DSF / DFF) or — as a fallback — from `AVURLAsset` for everything
 /// else (MP3, AIFF, MP4/M4A, MKV, AVI, …).
 ///
-/// All format-specific helpers are pure: they take pre-parsed inputs and do
+/// The `from` helpers are pure: they take pre-parsed inputs and do
 /// no extra IO, so the same file scan that produced metadata can produce
 /// tech info "for free". The AV fallback is `async` and uses native Swift
 /// concurrency — no semaphores, no thread-bridging.
@@ -78,6 +78,26 @@ enum TechnicalInfoService {
         t.bitsPerSample = info.depth
         t.colorModel = info.colorModel
         return t
+    }
+
+    // MARK: Ogg
+
+    static func oggCodec(at url: URL) throws -> String? {
+        let file = try FileHandle(forReadingFrom: url)
+        defer { file.closeFile() }
+        // A page has a 27-byte header, up to 255 lacing values, then packet data.
+        guard let page = try file.read(upToCount: 27 + 255 + 8),
+              page.count >= 28, page.starts(with: "OggS".utf8),
+              page[4] == 0, page[5] & 0x03 == 0x02, page[26] > 0 else { return nil }
+        let offset = 27 + Int(page[26])
+        let packet = page.dropFirst(offset).prefix(Int(page[27]))
+        if packet.starts(with: "\u{01}vorbis".utf8) { return "Vorbis" }
+        if packet.starts(with: "OpusHead".utf8) { return "Opus" }
+        if packet.starts(with: "Speex   ".utf8) { return "Speex" }
+        if packet.starts(with: [0x7F] + Array("FLAC".utf8)) || packet.starts(with: "fLaC".utf8) {
+            return "FLAC"
+        }
+        return nil
     }
 
     // MARK: AVAsset fallback (async)

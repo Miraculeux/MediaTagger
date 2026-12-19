@@ -55,6 +55,26 @@ final class MetadataServiceAsyncTests: XCTestCase {
         XCTAssertEqual(try XCTUnwrap(tech.durationSeconds), 0.1, accuracy: 0.001)
     }
 
+    func testOggFormatIncludesAudioCodec() async throws {
+        let url = FileManager.default.temporaryDirectory
+            .appendingPathComponent("\(UUID().uuidString).ogg")
+        defer { try? FileManager.default.removeItem(at: url) }
+        var header = Data("OggS".utf8) + Data([0, 2]) + Data(repeating: 0, count: 20)
+        header.append(contentsOf: [1, 19])
+        try (header + Data("OpusHead".utf8) + Data([1, 2]) + Data(repeating: 0, count: 9)).write(to: url)
+        let (_, tech) = try await MetadataService().readAll(url)
+        XCTAssertEqual(tech.container, "OGG")
+        XCTAssertEqual(tech.codec, "Opus")
+
+        header[26] = 2
+        header[27] = 255
+        header.append(1)
+        try (header + Data("\u{01}vorbis".utf8)).write(to: url)
+        XCTAssertEqual(try TechnicalInfoService.oggCodec(at: url), "Vorbis")
+        try (header + Data("Opus".utf8)).write(to: url)
+        XCTAssertNil(try TechnicalInfoService.oggCodec(at: url))
+    }
+
     private func makeWave(at url: URL) throws {
         let format = try XCTUnwrap(AVAudioFormat(standardFormatWithSampleRate: 8_000, channels: 1))
         let buffer = try XCTUnwrap(AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 800))

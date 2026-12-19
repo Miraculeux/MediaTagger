@@ -87,10 +87,19 @@ struct MetadataService {
                         TechnicalInfoService.from(image: info, fileSize: fileSize)))
 
         default:
-            let md = try await read(url)
+            let oggCodec = container == "OGG" ? try TechnicalInfoService.oggCodec(at: url) : nil
+            let md: MediaMetadata
+            do {
+                md = try await read(url)
+            } catch let error as AVError where oggCodec != nil {
+                try Task.checkCancellation()
+                NSLog("AVFoundation could not read Ogg metadata: %@", error.localizedDescription)
+                md = MediaMetadata()
+            }
             try Task.checkCancellation()
-            let tech = await TechnicalInfoService.avFallback(
+            var tech = await TechnicalInfoService.avFallback(
                 url, container: container, fileSize: fileSize)
+            if let oggCodec { tech.codec = oggCodec }
             try Task.checkCancellation()
             return (md, tech)
         }

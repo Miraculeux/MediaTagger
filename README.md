@@ -99,6 +99,10 @@ its own dependency-free parser/writer:
 Writers prefer in-place updates (e.g. FLAC padding, ID3v2 padding) and fall
 back to atomic rewrites when the new tag area doesn't fit.
 
+For `.ogg` files, the Info section shows the audio codec alongside the
+container (for example, `OGG (Vorbis)` or `OGG (Opus)`). It also recognizes
+Speex and FLAC identification headers.
+
 ### Large libraries and files
 
 - Metadata reads are asynchronous, including the AVFoundation fallback;
